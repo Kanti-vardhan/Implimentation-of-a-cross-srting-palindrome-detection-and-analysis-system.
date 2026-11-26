@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palindrome Cross-String Analyzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: slim header, tab bar, two-column workbench (inputs left, results right), stacked on phones. */
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --fg:#161a22; --muted:#5d6675; --line:#dde1e8;
+  --accent:#2753d6; --accent-fg:#ffffff; --accent-soft:#e6ecfc;
+  --hit:#ffd24a; --hit-fg:#3b2c00; --good:#12783d; --good-soft:#dff3e6; --bad:#a3361f; --bad-soft:#fbe6e1;
+  --font-display:'Space Grotesk',system-ui,sans-serif;
+  --font-body:'Inter',system-ui,sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1218; --surface:#171b24; --fg:#e8ebf1; --muted:#98a1b2; --line:#2a303d;
+    --accent:#7d9bff; --accent-fg:#0b1020; --accent-soft:#1d2744;
+    --hit:#e6b92e; --hit-fg:#1d1500; --good:#5fd08a; --good-soft:#12301f; --bad:#ff9a85; --bad-soft:#3a1c16;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1218; --surface:#171b24; --fg:#e8ebf1; --muted:#98a1b2; --line:#2a303d;
+  --accent:#7d9bff; --accent-fg:#0b1020; --accent-soft:#1d2744;
+  --hit:#e6b92e; --hit-fg:#1d1500; --good:#5fd08a; --good-soft:#12301f; --bad:#ff9a85; --bad-soft:#3a1c16;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--fg); font-family:var(--font-body); font-size:15px; line-height:1.55;
+  padding-block:0 48px;
+  padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.wrap{max-width:1080px;margin:0 auto}
+header{padding:28px 0 18px}
+h1{font-family:var(--font-display);font-size:clamp(1.6rem,4vw,2.3rem);line-height:1.15;margin:0 0 6px;text-wrap:balance;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0;max-width:62ch}
+.label{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin:8px 0 22px}
+nav button{
+  font:inherit;font-weight:500;color:var(--muted);background:none;border:0;padding:10px 14px;cursor:pointer;
+  border-bottom:2px solid transparent;white-space:nowrap;margin-bottom:-1px;
+}
+nav button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+nav button:hover{color:var(--fg)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:22px;align-items:start}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px}
+.panel + .panel{margin-top:16px}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.field:last-child{margin-bottom:0}
+input[type=text],textarea{
+  font-family:var(--font-mono);font-size:.95rem;color:var(--fg);background:var(--bg);
+  border:1px solid var(--line);border-radius:6px;padding:10px 12px;width:100%;
+}
+textarea{min-height:84px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{font:inherit;font-size:.82rem;font-family:var(--font-mono);background:var(--accent-soft);color:var(--accent);border:0;border-radius:999px;padding:4px 11px;cursor:pointer}
+.chip:hover{filter:brightness(.96)}
+.hint{color:var(--muted);font-size:.85rem;margin:10px 0 0}
+
+.verdict{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:8px;font-weight:600;margin-bottom:14px}
+.verdict.yes{background:var(--good-soft);color:var(--good)}
+.verdict.no{background:var(--bad-soft);color:var(--bad)}
+.verdict small{font-weight:400;color:inherit;opacity:.85}
+.str{font-family:var(--font-mono);font-size:1.05rem;word-break:break-all;line-height:2;letter-spacing:.04em}
+.str span.on{background:var(--hit);color:var(--hit-fg);border-radius:3px;padding:2px 0;font-weight:600}
+.rows{display:grid;gap:0}
+.row{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr);gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0;padding-top:0}
+.row .k{color:var(--muted);font-size:.88rem}
+.row .v{font-family:var(--font-mono);font-size:.93rem;word-break:break-word;min-width:0}
+@media (max-width:520px){.row{grid-template-columns:minmax(0,1fr);gap:2px}}
+.tag{display:inline-block;background:var(--accent-soft);color:var(--accent);border-radius:4px;padding:1px 8px;margin:2px 4px 2px 0;font-family:var(--font-mono);font-size:.88rem}
+.none{color:var(--muted);font-style:italic;font-family:var(--font-body)}
+.bars{display:grid;gap:5px}
+.bar{display:grid;grid-template-columns:1.4rem minmax(0,1fr) 1.6rem;gap:8px;align-items:center;font-family:var(--font-mono);font-size:.82rem}
+.bar i{display:block;height:8px;border-radius:4px;background:var(--accent)}
+.bar.odd i{background:var(--hit)}
+.bar span:last-child{text-align:right;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-family:var(--font-mono);font-size:.9rem}
+th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--line)}
+th{font-family:var(--font-body);font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border-top:0}
+.scroll{overflow-x:auto}
+
+.how{margin-top:34px}
+.how h2{font-family:var(--font-display);font-size:1.25rem;margin:0 0 12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--surface)}
+.card h3{font-size:.95rem;margin:0 0 4px;font-family:var(--font-display)}
+.card p{margin:0;color:var(--muted);font-size:.86rem}
+.card code{font-family:var(--font-mono);font-size:.78rem;color:var(--accent)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <header>
+    <div class="label">String analysis project</div>
+    <h1>Palindrome Cross-String Analyzer</h1>
+    <p class="sub">Type a string to detect palindromes, or compare two strings to find what they share and whether joining them forms a palindrome. Results update as you type.</p>
+  </header>
+
+  <nav role="tablist" aria-label="Modules">
+    <button role="tab" id="tab-pal" aria-selected="true" aria-controls="view-pal">Palindrome analysis</button>
+    <button role="tab" id="tab-cross" aria-selected="false" aria-controls="view-cross">Cross string</button>
+    <button role="tab" id="tab-pairs" aria-selected="false" aria-controls="view-pairs">Palindrome pairs</button>
+  </nav>
+
+  <!-- ========== PALINDROME ========== -->
+  <section id="view-pal" class="grid" role="tabpanel" aria-labelledby="tab-pal">
+    <div>
+      <div class="panel">
+        <div class="field">
+          <label class="label" for="p-input">String or sentence</label>
+          <input type="text" id="p-input" value="forgeeksskeegfor" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="label">Try an example</div>
+        <div class="chips" id="p-chips"></div>
+        <p class="hint">The palindrome check ignores case, spaces and punctuation. Substring analysis runs on the cleaned text.</p>
+      </div>
+    </div>
+    <div>
+      <div class="panel" id="p-out"></div>
+    </div>
+  </section>
+
+  <!-- ========== CROSS ========== -->
+  <section id="view-cross" class="grid" role="tabpanel" aria-labelledby="tab-cross" hidden>
+    <div>
+      <div class="panel">
+        <div class="field">
+          <label class="label" for="c-a">String A</label>
+          <input type="text" id="c-a" value="race" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="label" for="c-b">String B</label>
+          <input type="text" id="c-b" value="car" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="label" for="c-c">String C (to test interleaving)</label>
+          <input type="text" id="c-c" value="rcaacer" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="label">Try an example</div>
+        <div class="chips" id="c-chips"></div>
+      </div>
+    </div>
+    <div>
+      <div class="panel" id="c-out"></div>
+    </div>
+  </section>
+
+  <!-- ========== PAIRS ========== -->
+  <section id="view-pairs" class="grid" role="tabpanel" aria-labelledby="tab-pairs" hidden>
+    <div>
+      <div class="panel">
+        <div class="field">
+          <label class="label" for="w-input">Words (separated by spaces)</label>
+          <textarea id="w-input" spellcheck="false">abcd dcba lls s sssll</textarea>
+        </div>
+        <div class="label">Try an example</div>
+        <div class="chips" id="w-chips"></div>
+        <p class="hint">Finds every ordered pair (X, Y) where X followed by Y is a palindrome.</p>
+      </div>
+    </div>
+    <div>
+      <div class="panel" id="w-out"></div>
+    </div>
+  </section>
+
+  <section class="how">
+    <h2>How each check works</h2>
+    <div class="cards">
+      <div class="card"><h3>Palindrome check</h3><p>Clean the text, reverse it, compare with the original. <code>O(n)</code></p></div>
+      <div class="card"><h3>Longest palindromic substring</h3><p>Treat each character (and each gap between two) as a center and expand outward while both sides match. <code>O(n²)</code></p></div>
+      <div class="card"><h3>Minimum insertions</h3><p>Length of the string minus its longest palindromic subsequence, found with dynamic programming against the reversed string. <code>O(n²)</code></p></div>
+      <div class="card"><h3>Longest common substring</h3><p>Dynamic programming table where each cell extends the diagonal when characters match. <code>O(n·m)</code></p></div>
+      <div class="card"><h3>Cross palindrome</h3><p>Join A+B and B+A, then run the palindrome check on each.</p></div>
+      <div class="card"><h3>Interleaving</h3><p>C is valid if it can be built by taking characters from A and B in order. A DP table tracks which prefixes work. <code>O(n·m)</code></p></div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ---------------- core logic (same algorithms as the C++ project) ---------------- */
+const clean = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const rev = s => [...s].reverse().join('');
+const isPal = s => { const c = clean(s); return c.length > 0 && c === rev(c); };
+
+function longestPal(s){
+  let best = {str:'', start:0};
+  for (let i = 0; i < s.length; i++){
+    for (const k of [0,1]){
+      let l = i, r = i + k;
+      while (l >= 0 && r < s.length && s[l] === s[r]) { l--; r++; }
+      if (r - l - 1 > best.str.length) best = {str: s.slice(l+1, r), start: l+1};
+    }
+  }
+  return best;
+}
+function allPals(s, minLen = 2){
+  const found = new Set();
+  for (let i = 0; i < s.length; i++){
+    for (const k of [0,1]){
+      let l = i, r = i + k;
+      while (l >= 0 && r < s.length && s[l] === s[r]) {
+        if (r - l + 1 >= minLen) found.add(s.slice(l, r+1));
+        l--; r++;
+      }
+    }
+  }
+  return [...found].sort((a,b) => b.length - a.length || a.localeCompare(b));
+}
+function palWords(text){
+  return (text.match(/[A-Za-z0-9]+/g) || []).filter(w => w.length > 1 && w.toLowerCase() === rev(w.toLowerCase()));
+}
+function minInsertions(s){
+  const n = s.length, r = rev(s);
+  const dp = Array.from({length:n+1}, () => new Array(n+1).fill(0));
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= n; j++)
+    dp[i][j] = s[i-1] === r[j-1] ? dp[i-1][j-1] + 1 : Math.max(dp[i-1][j], dp[i][j-1]);
+  return n - dp[n][n];
+}
+function charCounts(s){
+  const m = {}; for (const ch of s) m[ch] = (m[ch] || 0) + 1;
+  return Object.entries(m).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]));
+}
+function lcsub(a, b){
+  let best = 0, endA = 0, endB = 0, prev = new Array(b.length+1).fill(0);
+  for (let i = 1; i <= a.length; i++){
+    const cur = new Array(b.length+1).fill(0);
+    for (let j = 1; j <= b.length; j++) if (a[i-1] === b[j-1]){
+      cur[j] = prev[j-1] + 1;
+      if (cur[j] > best) { best = cur[j]; endA = i; endB = j; }
+    }
+    prev = cur;
+  }
+  return {str: a.slice(endA-best, endA), aStart: endA-best, bStart: endB-best};
+}
+function commonChars(a, b){
+  const out = [];
+  for (const ch of a) if (b.includes(ch) && !out.includes(ch)) out.push(ch);
+  return out;
+}
+function interleaving(a, b, c){
+  if (a.length + b.length !== c.length) return false;
+  const dp = Array.from({length:a.length+1}, () => new Array(b.length+1).fill(false));
+  dp[0][0] = true;
+  for (let i = 0; i <= a.length; i++) for (let j = 0; j <= b.length; j++){
+    if (i > 0 && dp[i-1][j] && a[i-1] === c[i+j-1]) dp[i][j] = true;
+    if (j > 0 && dp[i][j-1] && b[j-1] === c[i+j-1]) dp[i][j] = true;
+  }
+  return dp[a.length][b.length];
+}
+function palPairs(words){
+  const out = [];
+  words.forEach((x,i) => words.forEach((y,j) => { if (i !== j && isPal(x+y)) out.push([x,y,x+y]); }));
+  return out;
+}
+
+/* ---------------- rendering helpers ---------------- */
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const tags = arr => arr.length ? arr.map(t => `<span class="tag">${esc(t)}</span>`).join('') : '<span class="none">none found</span>';
+const row = (k, v) => `<div class="row"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+const verdict = (ok, title, detail) => `<div class="verdict ${ok?'yes':'no'}"><span aria-hidden="true">${ok?'✓':'✕'}</span><div>${title}<br><small>${detail}</small></div></div>`;
+function highlight(s, start, len){
+  if (!s) return '<span class="none">empty</span>';
+  if (!len) return esc(s);
+  return esc(s.slice(0,start)) + '<span class="on">' + esc(s.slice(start,start+len)) + '</span>' + esc(s.slice(start+len));
+}
+function chips(id, items, apply){
+  $(id).innerHTML = items.map((it,i) => `<button class="chip" data-i="${i}">${esc(it.label)}</button>`).join('');
+  $(id).onclick = e => { const b = e.target.closest('.chip'); if (b) apply(items[+b.dataset.i]); };
+}
+
+/* ---------------- views ---------------- */
+function renderPal(){
+  const raw = $('p-input').value;
+  const c = clean(raw);
+  if (!c){ $('p-out').innerHTML = '<span class="none">Enter some text to analyze.</span>'; return; }
+  const ok = isPal(raw);
+  const lp = longestPal(c);
+  const subs = allPals(c);
+  const canForm = Object.values(charCounts(c).reduce((m,[k,v]) => (m[k]=v, m), {})).filter(v => v % 2).length <= 1;
+  const counts = charCounts(c), max = counts[0][1];
+  $('p-out').innerHTML =
+    verdict(ok, ok ? 'This is a palindrome' : 'This is not a palindrome', `Cleaned text reads <b>${esc(c)}</b> ${ok ? 'both ways' : `forwards and <b>${esc(rev(c))}</b> backwards`}`) +
+    `<div class="label">Longest palindrome highlighted</div><div class="str" style="margin-bottom:14px">${highlight(c, lp.start, lp.str.length)}</div>` +
+    `<div class="rows">` +
+    row('Longest palindromic substring', lp.str.length > 1 ? `${esc(lp.str)} <span class="none">(${lp.str.length} characters)</span>` : '<span class="none">none longer than 1 character</span>') +
+    row(`Palindromic substrings (${subs.length})`, tags(subs.slice(0,24)) + (subs.length > 24 ? `<span class="none"> +${subs.length-24} more</span>` : '')) +
+    row('Palindromic words', tags(palWords(raw))) +
+    row('Insertions to make a palindrome', `${minInsertions(c)}`) +
+    row('Letters can be rearranged into a palindrome', canForm ? 'Yes' : 'No') +
+    row('Character frequency', `<div class="bars">${counts.slice(0,10).map(([ch,n]) => `<div class="bar ${n%2?'odd':''}"><span>${esc(ch)}</span><i style="width:${Math.max(6,n/max*100)}%"></i><span>${n}</span></div>`).join('')}</div><div class="none" style="margin-top:6px;font-size:.8rem">Yellow bars are odd counts. At most one is allowed for a palindrome rearrangement.</div>`) +
+    `</div>`;
+}
+
+function renderCross(){
+  const a = $('c-a').value, b = $('c-b').value, c = $('c-c').value;
+  if (!a || !b){ $('c-out').innerHTML = '<span class="none">Enter both strings to compare.</span>'; return; }
+  const l = lcsub(a, b), cc = commonChars(a, b);
+  const ab = a + b, ba = b + a, okAB = isPal(ab), okBA = isPal(ba);
+  const any = okAB || okBA;
+  let inter = '';
+  if (c){
+    const ok = interleaving(a, b, c);
+    inter = row('Is C an interleaving of A and B?', ok ? `Yes, ${esc(c)} mixes the letters of both in order` : `No, ${esc(c)} cannot be built that way`);
+  } else inter = row('Is C an interleaving of A and B?', '<span class="none">Enter string C to test</span>');
+  $('c-out').innerHTML =
+    verdict(any, any ? 'Joining these strings forms a palindrome' : 'Neither joined order is a palindrome', `A + B is ${okAB?'':'not '}a palindrome, B + A is ${okBA?'':'not '}a palindrome`) +
+    `<div class="rows">` +
+    row('A + B', `${esc(ab)} <span class="tag" style="margin-left:6px">${okAB?'palindrome':'no'}</span>`) +
+    row('B + A', `${esc(ba)} <span class="tag" style="margin-left:6px">${okBA?'palindrome':'no'}</span>`) +
+    row('Longest common substring', l.str ? `<span class="str" style="line-height:1.6;font-size:.95rem">${highlight(a, l.aStart, l.str.length)}</span><br><span class="str" style="line-height:1.6;font-size:.95rem">${highlight(b, l.bStart, l.str.length)}</span>` : '<span class="none">none</span>') +
+    row('Common characters', tags(cc)) +
+    inter + `</div>`;
+}
+
+function renderPairs(){
+  const words = $('w-input').value.split(/\s+/).filter(Boolean);
+  if (words.length < 2){ $('w-out').innerHTML = '<span class="none">Enter at least two words.</span>'; return; }
+  const p = palPairs(words);
+  $('w-out').innerHTML = p.length
+    ? `<div class="label" style="margin-bottom:8px">${p.length} palindrome pair${p.length>1?'s':''} found</div><div class="scroll"><table><thead><tr><th>First</th><th>Second</th><th>Joined</th></tr></thead><tbody>${p.map(([x,y,z]) => `<tr><td>${esc(x)}</td><td>${esc(y)}</td><td>${esc(z)}</td></tr>`).join('')}</tbody></table></div>`
+    : '<span class="none">No pair of these words forms a palindrome. Try the example chips.</span>';
+}
+
+/* ---------------- wiring ---------------- */
+chips('p-chips', [
+  {label:'madam', v:'madam'}, {label:'A man, a plan, a canal: Panama', v:'A man, a plan, a canal: Panama'},
+  {label:'forgeeksskeegfor', v:'forgeeksskeegfor'}, {label:'hello', v:'hello'}, {label:'wow mom level', v:'wow mom level'}
+], it => { $('p-input').value = it.v; renderPal(); });
+chips('c-chips', [
+  {label:'race + car', a:'race', b:'car', c:'rcaacer'}, {label:'abc, de, adbec', a:'abc', b:'de', c:'adbec'},
+  {label:'hello, world', a:'hello', b:'world', c:'helloworld'}, {label:'ab, ba', a:'ab', b:'ba', c:'abba'}
+], it => { $('c-a').value = it.a; $('c-b').value = it.b; $('c-c').value = it.c; renderCross(); });
+chips('w-chips', [
+  {label:'abcd dcba lls s sssll', v:'abcd dcba lls s sssll'}, {label:'bat tab cat', v:'bat tab cat'}, {label:'ab ba abc cba', v:'ab ba abc cba'}
+], it => { $('w-input').value = it.v; renderPairs(); });
+
+['p-input'].forEach(id => $(id).addEventListener('input', renderPal));
+['c-a','c-b','c-c'].forEach(id => $(id).addEventListener('input', renderCross));
+$('w-input').addEventListener('input', renderPairs);
+
+const views = {pal:'view-pal', cross:'view-cross', pairs:'view-pairs'};
+function show(name){
+  for (const k in views){
+    $(views[k]).hidden = k !== name;
+    $('tab-'+k).setAttribute('aria-selected', String(k === name));
+  }
+  try { history.replaceState(null, '', '#' + name); } catch(e){}
+}
+for (const k in views) $('tab-'+k).addEventListener('click', () => show(k));
+const start = (location.hash || '').slice(1);
+show(views[start] ? start : 'pal');
+renderPal(); renderCross(); renderPairs();
+</script>
+
+</body>
+</html>
